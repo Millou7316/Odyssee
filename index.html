@@ -1243,19 +1243,22 @@ LM=L.map('lmap',{minZoom:4.5,maxZoom:16,zoomSnap:.25,zoomDelta:1,wheelPxPerZoomL
 LM.setView([46.6,2.5],5,{animate:false});
 LM.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 const mkPane=(n,z)=>{LM.createPane(n).style.zIndex=z};
-mkPane('fr',150);mkPane('relief',210);mkPane('topo',220);mkPane('lab',450);
+mkPane('fr',150);mkPane('reliefM',210);mkPane('sea',230);mkPane('relief',240);mkPane('topo',250);mkPane('lab',450);
+LM.getPane('reliefM').style.mixBlendMode='multiply';LM.getPane('reliefM').style.filter='contrast(1.5) brightness(.97)';
 const sil=L.polygon(FRANCE,{pane:'fr',stroke:true,color:'#071416',weight:1.2,opacity:.5,fill:true,fillColor:'#fbf0cc',fillOpacity:1,interactive:false,smoothFactor:1.2,renderer:L.svg({pane:'fr',padding:.3})}).addTo(LM);
 const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
 LM.attributionControl.addAttribution('Relief et cartes © Esri, USGS, NOAA, HERE, Garmin, OpenStreetMap');
+const SEA=L.polygon([[[30,-25],[30,30],[62,30],[62,-25]],...FRANCE.map(p=>p[0])],{pane:'sea',stroke:true,color:'#fdf3d2',weight:1.6,opacity:.55,fill:true,fillColor:'#0f6573',fillOpacity:1,interactive:false,smoothFactor:1.2,renderer:L.svg({pane:'sea',padding:.3})});
+SEA.once('add',()=>{const sv=SEA._renderer._container;if(sv&&!sv.querySelector('#seaP')){sv.insertAdjacentHTML('afterbegin','<defs><pattern id="seaP" width="64" height="32" patternUnits="userSpaceOnUse"><rect width="64" height="32" fill="#0f6573"/><rect width="64" height="16" fill="#17808e" opacity=".35"/><path d="M0 20Q16 4 32 20T64 20" fill="none" stroke="#fdf3d2" stroke-opacity=".14" stroke-width="2"/></pattern></defs>');SEA.setStyle({fillColor:'url(#seaP)'})}});
+const reliefM=L.tileLayer(ESRI+'World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',{pane:'reliefM',maxNativeZoom:13,maxZoom:16,keepBuffer:3,updateWhenZooming:false,updateInterval:150});
 const relief=L.tileLayer(ESRI+'World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',{pane:'relief',maxNativeZoom:13,maxZoom:16,opacity:0,keepBuffer:3,updateWhenZooming:false,updateInterval:150});
 const topo=L.tileLayer(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{pane:'topo',maxNativeZoom:17,maxZoom:16,opacity:0,keepBuffer:3,updateWhenZooming:false,updateInterval:150,detectRetina:true});
 const clamp01=x=>Math.max(0,Math.min(1,x));
 function layersZoom(){const z=LM.getZoom();
-  const rOn=z>6.25,tOn=z>8.75,sOn=z<10;
-  if(rOn&&!LM.hasLayer(relief))LM.addLayer(relief);else if(!rOn&&LM.hasLayer(relief))LM.removeLayer(relief);
-  if(tOn&&!LM.hasLayer(topo))LM.addLayer(topo);else if(!tOn&&LM.hasLayer(topo))LM.removeLayer(topo);
-  if(sOn&&!LM.hasLayer(sil))LM.addLayer(sil);else if(!sOn&&LM.hasLayer(sil))LM.removeLayer(sil);
-  relief.setOpacity(clamp01((z-6.5)/1.5));topo.setOpacity(clamp01((z-9)/1.5));
+  const on=(l,v)=>{if(v&&!LM.hasLayer(l))LM.addLayer(l);else if(!v&&LM.hasLayer(l))LM.removeLayer(l)};
+  const mer=z<9.5;
+  on(sil,z<10);on(reliefM,mer);on(SEA,mer);on(relief,z>7.25);on(topo,z>8.75);
+  relief.setOpacity(clamp01((z-7.5)/1.5));topo.setOpacity(clamp01((z-9)/1.5));
   LM.getContainer().classList.toggle('zin',z>=8)}
 /* villes de référence : plus on zoome, plus il y en a */
 CL=CITIES.map(c=>{const mk=L.marker([c.a,c.o],{pane:'lab',interactive:false,keyboard:false,icon:L.divIcon({className:'cl-wrap',iconSize:[0,0],html:`<div class="cl"><i></i><span>${esc(c.n)}</span></div>`})}).addTo(LM);c.el=mk.getElement().firstChild;c.on=false;return c});
@@ -1275,7 +1278,7 @@ homeFit=function(anim){if(!LM.getSize().x)return;
   if(anim&&!reduce)LM.flyToBounds(HOMEB,{padding:[8,8],duration:1});else LM.fitBounds(HOMEB,{padding:[8,8],animate:false});fitted=true}
 new ResizeObserver(()=>{LM.invalidateSize({pan:false});if(!fitted)homeFit();else{const z=LM.getBoundsZoom(HOMEB,false,L.point(8,8));LM.setMinZoom(Math.max(4,z-.5))}askLabels()}).observe(document.querySelector('.mapbox'));
 homeFit();layersZoom();
-window.__m={LM,relief,topo,sil,homeFit};
+window.__m={LM,relief,reliefM,SEA,topo,sil,homeFit};
 LM.on('click',()=>{if(choisie){choisie=null;drawMap()}});
 }
 function countTo(id,n){const el=$('#'+id),from=+el.dataset.v||0;el.dataset.v=n;if(reduce||from===n){el.textContent=n;return}
