@@ -288,7 +288,7 @@ header{position:relative}
 <h3>Contact</h3>
 <label>Téléphone<input type="tel" name="tel" maxlength="25" autocomplete="tel"></label>
 <label>E-mail<input type="email" name="mail" maxlength="120" autocomplete="email"></label>
-<label>Instagram<input name="insta" maxlength="31" placeholder="@pseudo"></label>
+<label>Instagram<input name="insta" maxlength="120" placeholder="@pseudo ou lien du profil"></label>
 <label>Lien LinkedIn<input name="linkedin" maxlength="200" placeholder="linkedin.com/in/…"></label>
 <div class="full"><button class="btn" id="save">Enregistrer</button> <button type="button" class="btn alt" id="vider">Vider</button> <span id="msg" role="status"></span></div>
 </form></section>
@@ -488,7 +488,7 @@ mres.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
 ms.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();mres.querySelector('button')?.click()}else if(e.key==='Escape'){mres.hidden=true;ms.value=''}};
 
 /* ----- Fiche détaillée ----- */
-const pseudo=v=>{v=String(v||'').trim().replace(/^@/,'');return /^[A-Za-z0-9._]{1,30}$/.test(v)?v:''};
+const pseudo=v=>{v=String(v||'').trim();const m=v.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:[?#].*)?$/i);if(m)v=m[1];v=v.replace(/^@/,'');return /^[A-Za-z0-9._]{1,30}$/.test(v)?v:''};
 function lienLinkedin(v){if(!v)return'';try{const u=new URL(/^https?:\/\//i.test(v)?v:'https://'+v);return /(^|\.)linkedin\.com$/i.test(u.hostname)?u.href:''}catch{return''}}
 function ouvrir(id){
   const p=gens.find(x=>x.id===id);if(!p)return;
