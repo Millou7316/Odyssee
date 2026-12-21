@@ -296,9 +296,11 @@ header{position:relative}
 <footer role="img" aria-label="Scène mythologique"></footer>
 <div class="vagues"></div>
 <dialog id="fiche"></dialog>
-<dialog id="login"><h2>Espace famille</h2><p>Connecte-toi avec l'identifiant que t'a envoyé l'administrateur pour créer ou modifier ta fiche et voir les contacts.</p>
+<dialog id="login"><h2 id="ltitre">Espace famille</h2><p id="lintro">Connecte-toi pour créer ou modifier ta fiche et voir les contacts.</p>
 <form id="lform"><input id="lmail" type="email" placeholder="E-mail" autocomplete="username" required><input id="lmdp" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
-<div id="lmsg" role="alert"></div><div><button class="btn">Se connecter</button> <button type="button" class="btn alt" id="lfermer">Annuler</button></div>
+<input id="lcode" placeholder="Code de la famille" autocomplete="off" hidden>
+<div id="lmsg" role="alert"></div><div><button class="btn" id="lok">Se connecter</button> <button type="button" class="btn alt" id="lfermer">Annuler</button></div>
+<button type="button" id="lbascule" class="lien">Pas encore de compte ? Créer mon compte</button>
 <button type="button" id="loubli" class="lien">Mot de passe oublié ?</button></form></dialog>
 
 <script type="module">
@@ -311,7 +313,7 @@ const K = Math.cos(46.6*Math.PI/180), proj=(lat,lon)=>[lon*K*100,-lat*100];
 const $=s=>document.querySelector(s), form=$('#form');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
-let gens=[], editing=null, photo='', store, choisie=null, user=null, AUTH=null, AU=null;
+let gens=[], editing=null, photo='', store, choisie=null, user=null, AUTH=null, AU=null, FS=null;
 const isAdmin=()=>!!(user&&ADMIN_EMAIL&&user.email===ADMIN_EMAIL);
 const canEdit=p=>!FIREBASE||!!(user&&(user.uid===p.id||isAdmin()));
 
@@ -338,17 +340,20 @@ async function init(){
   const [A,Au,F]=await Promise.all(['app','auth','firestore'].map(m=>import(`${V}firebase-${m}.js`)));
   const app=A.initializeApp(FIREBASE), auth=Au.getAuth(app), db=F.getFirestore(app);
   AUTH=auth;AU=Au;$('#acct').hidden=false;
+  FS={set:(c,id,d)=>F.setDoc(F.doc(db,c,id),d,{merge:true}),resub:()=>subPriv()};
   const PRIV=['tel','mail','insta','linkedin','naissance'];
   let pub=[], priv={}, stop;
   const merge=()=>{gens=pub.map(p=>({...p,...(priv[p.id]||{})}));render()};
   store={
     save:async p=>{const a={},b={};for(const [k,v] of Object.entries(p))(PRIV.includes(k)?b:a)[k]=v;b.id=p.id;
-      await F.setDoc(F.doc(db,'membres',p.id),a);await F.setDoc(F.doc(db,'prives',p.id),b)},
+      await F.setDoc(F.doc(db,'membres',p.id),a);await F.setDoc(F.doc(db,'prives',p.id),b,{merge:true})},
     del:async id=>{await F.deleteDoc(F.doc(db,'membres',id));await F.deleteDoc(F.doc(db,'prives',id)).catch(()=>{})}};
   F.onSnapshot(F.collection(db,'membres'),s=>{pub=s.docs.map(d=>({...d.data(),id:d.id}));merge()},()=>alert("Impossible de lire les fiches. Vérifie les règles Firestore."));
-  Au.onAuthStateChanged(auth,u=>{user=u;stop?.();priv={};
+  const subPriv=()=>{stop?.();stop=null;if(!user)return;
+    stop=F.onSnapshot(F.collection(db,'prives'),s=>{priv={};s.docs.forEach(d=>priv[d.id]=d.data());merge()},()=>{})};
+  Au.onAuthStateChanged(auth,u=>{user=u;priv={};
     $('#acct').textContent=u?'Se déconnecter':'Connexion';$('#acct').title=u?u.email:'';
-    if(u)stop=F.onSnapshot(F.collection(db,'prives'),s=>{priv={};s.docs.forEach(d=>priv[d.id]=d.data());merge()},()=>{});else merge()});
+    subPriv();if(!u)merge()});
 }
 
 /* ----- Affichage ----- */
@@ -552,12 +557,24 @@ $('#hasard').onclick=()=>{if(gens.length)ouvrir(gens[Math.floor(Math.random()*ge
 const io=new IntersectionObserver(l=>l.forEach(x=>{if(x.isIntersecting){x.target.classList.add('vu');io.unobserve(x.target)}}),{threshold:.12});
 document.querySelectorAll('#v-histoire .boite,#v-histoire .valeurs').forEach(e=>{e.classList.add('rv');io.observe(e)});
 const dl=$('#login');
-function openLogin(){$('#lmsg').textContent='';dl.showModal();$('#lmail').focus()}
+function openLogin(){mode(false);dl.showModal();$('#lmail').focus()}
 $('#acct').onclick=()=>user?AU.signOut(AUTH):openLogin();
 $('#lfermer').onclick=()=>dl.close();
-$('#lform').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg');m.textContent='…';
-  try{await AU.signInWithEmailAndPassword(AUTH,$('#lmail').value.trim(),$('#lmdp').value);$('#lmdp').value='';dl.close()}
-  catch{m.textContent='Identifiant ou mot de passe incorrect.'}};
+let creer=false;
+function mode(c){creer=c;$('#lcode').hidden=!c;$('#lcode').required=c;$('#ltitre').textContent=c?'Créer mon compte':'Espace famille';
+  $('#lok').textContent=c?'Créer mon compte':'Se connecter';$('#lbascule').textContent=c?'J’ai déjà un compte':'Pas encore de compte ? Créer mon compte';
+  $('#lintro').textContent=c?'Réservé à la famille : demande le code à l’administrateur.':'Connecte-toi pour créer ou modifier ta fiche et voir les contacts.';
+  $('#lmdp').autocomplete=c?'new-password':'current-password';$('#lmdp').minLength=c?8:0;$('#lmsg').textContent='';$('#lmsg').style.color='';$('#loubli').hidden=c}
+$('#lbascule').onclick=()=>mode(!creer);
+$('#lform').onsubmit=async e=>{e.preventDefault();const m=$('#lmsg');m.style.color='';m.textContent='…';
+  const mail=$('#lmail').value.trim(),mdp=$('#lmdp').value;
+  if(!creer){try{await AU.signInWithEmailAndPassword(AUTH,mail,mdp);$('#lmdp').value='';dl.close()}catch{m.textContent='Identifiant ou mot de passe incorrect.'}return}
+  let cred;
+  try{cred=await AU.createUserWithEmailAndPassword(AUTH,mail,mdp)}
+  catch(er){m.textContent=er.code==='auth/email-already-in-use'?'Un compte existe déjà avec cet e-mail : connecte-toi.':er.code==='auth/weak-password'?'Mot de passe trop faible (8 caractères minimum).':er.code==='auth/invalid-email'?'E-mail invalide.':'Création impossible, réessaie.';return}
+  try{await FS.set('prives',cred.user.uid,{id:cred.user.uid,mail,code:$('#lcode').value.trim()});FS.resub()}
+  catch{await cred.user.delete().catch(()=>{});m.textContent='Code de la famille incorrect.';return}
+  $('#lmdp').value='';$('#lcode').value='';dl.close();vider();vue('profil')};
 $('#loubli').onclick=async()=>{const m=$('#lmsg'),mail=$('#lmail').value.trim();if(!mail){m.textContent='Saisis d’abord ton e-mail ci-dessus.';return}
   try{await AU.sendPasswordResetEmail(AUTH,mail)}catch{}m.style.color='var(--profond)';m.textContent='Si ce compte existe, un e-mail de réinitialisation vient d’être envoyé.'};
 init().catch(()=>{document.body.insertAdjacentHTML('beforeend','<p style="padding:20px">Le site n’arrive pas à se connecter. Recharge la page.</p>')});
